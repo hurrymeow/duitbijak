@@ -365,7 +365,7 @@ function onClick(e) {
     const importedAt = new Date().toISOString();
     const records = st.files.filter(f => f.include).map(f => DuitStatements.recordFromImport(f, importedAt)).filter(Boolean);
     const found = DuitAccounts.register(appData.accounts, st.files.filter(f => f.include).flatMap(f => f.accounts || [])).added;
-    persistAccounts(found).then(() => persistMonths(planImport(rows).months)).then(() => persistStatements(records)).then(() => {
+    persistAccounts(found).then(() => persistMonths(planImport(rows, DuitStatements.replacedFiles(Object.values(appData.statements || {}), records)).months)).then(() => persistStatements(records)).then(() => {
       ui.pdfImport = null; ui.sheet = null; ui.syncError = null;
       if (!dbApi) ui.lastSynced = new Date().toLocaleTimeString("en-SG", { hour: "2-digit", minute: "2-digit" });
       showToast(`Imported ${rows.length} rows from ${fileCount} file${fileCount !== 1 ? "s" : ""}.`);

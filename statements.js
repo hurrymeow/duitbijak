@@ -56,6 +56,17 @@ function supersededBy(records, rec) {
     && ((r.file && r.file === rec.file) || !(r.accounts || []).length)).map(r => r.id);
 }
 
+// Files of saved records a new one replaces, whatever their filename, so a
+// statement downloaded twice under two names doesn't keep both sets of rows.
+function replacedFiles(records, recs) {
+  const out = new Set();
+  (recs || []).forEach(rec => (records || []).forEach(r => {
+    if (!r || !r.file || r.file === rec.file) return;
+    if (r.id === rec.id || supersededBy([r], rec).length) out.add(r.file);
+  }));
+  return [...out];
+}
+
 // Statements with no record, rebuilt from saved transactions. Rows carrying
 // their file are grouped by file, dated by their latest transaction. Rows
 // from before files were kept fall back to one statement per calendar month.
@@ -168,7 +179,7 @@ function recentIssues(cov, now, monthsBack) {
   return cov.issues.filter(x => x.kind === "due" || indexOfLabel(x.month) > nowIdx - (monthsBack || 3));
 }
 
-const api = { coverage, coveredThrough, monthCovered, recentIssues, recordFromImport, supersededBy, inferRecords, parseDate, GRACE_DAYS };
+const api = { coverage, coveredThrough, monthCovered, recentIssues, recordFromImport, supersededBy, replacedFiles, inferRecords, parseDate, GRACE_DAYS };
 if (typeof module === "object" && module.exports) module.exports = api;
 else root.DuitStatements = api;
 })(typeof self !== "undefined" ? self : this);
