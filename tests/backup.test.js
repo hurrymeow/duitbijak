@@ -44,6 +44,19 @@ test("file names carry the date", () => {
   assert.strictEqual(backupFileName("json", new Date("2026-10-14T05:00:00Z")), "duit-bijak-backup-2026-10-14.json");
 });
 
+test("restoring a backup holding one statement under two filenames drops the repeat", () => {
+  const { dedupeMonths } = require("../accounts.js");
+  const row = (file, date, w) => ({ file, date, description: "SHOP", withdrawal: w, deposit: null, account: "card-uob-2095" });
+  const rows = f => [row(f, "06 Oct 2026", 3.5), row(f, "06 Oct 2026", 3.5), row(f, "09 Oct 2026", 1300)];
+  const data = { months: [{ month: "Oct 2026", transactions: [...rows("NOV 2026_2026111512.pdf"), ...rows("NOV 2026_2026120521.pdf")] }], fixedCommitments: {}, statements: {}, accounts: {} };
+  const back = parseBackup(JSON.stringify(buildBackup(data, "2026-12-05T00:00:00Z")));
+  const spend = ms => ms[0].transactions.reduce((a, t) => a + t.withdrawal, 0);
+  const res = dedupeMonths(back.months, Object.values(back.statements || {}));
+  assert.strictEqual(spend(back.months), 2 * 1307);
+  assert.strictEqual(spend(res.months), 1307);
+  assert.strictEqual(res.months[0].transactions.length, 3);
+});
+
 let failed = 0;
 tests.forEach(([name, fn]) => {
   try { fn(); console.log("ok   " + name); }
