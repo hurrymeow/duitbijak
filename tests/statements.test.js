@@ -1,7 +1,7 @@
 // Statement coverage tests on made-up records. Run: node tests/statements.test.js
 "use strict";
 const assert = require("assert");
-const { coverage, coveredThrough, monthCovered, recentIssues, recordFromImport, supersededBy, inferRecords, parseDate } = require("../statements.js");
+const { coverage, coveredThrough, monthCovered, recentIssues, recordFromImport, supersededBy, replacedFiles, inferRecords, parseDate } = require("../statements.js");
 const { makeAccount } = require("../accounts.js");
 
 const tests = [];
@@ -127,6 +127,14 @@ test("recent issues keep everything due, but only recent gaps", () => {
 
 test("no data, no accounts", () => {
   assert.deepStrictEqual(coverage([], [], at("01 Jan 2026")), { accounts: [], months: [], cells: {}, issues: [] });
+});
+
+test("replacedFiles: same record id, different filename", () => {
+  const old = { id: "card-uob|Nov_2026|2095", source: "card-uob", month: "Nov 2026", file: "a.pdf", accounts: ["x"] };
+  const rec = { ...old, file: "b.pdf" };
+  assert.deepStrictEqual(replacedFiles([old], [rec]), ["a.pdf"]);
+  assert.deepStrictEqual(replacedFiles([old], [{ ...old }]), []);
+  assert.deepStrictEqual(replacedFiles([{ ...old, id: "other", source: "card-dbs" }], [rec]), []);
 });
 
 let failed = 0;

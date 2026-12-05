@@ -179,6 +179,27 @@ test("re-import keeps one-off flags; a CSV match carries flags but not categorie
   assert.strictEqual(csv[0].category, "");
 });
 
+const mk = (file, rows) => rows.map(([date, w, d]) => ({ file, date, description: d || "SHOP", withdrawal: w, deposit: null, account: "card-uob-2095" }));
+test("mergeMonth: older filename for the same statement is replaced", () => {
+  const saved = mk("a.pdf", [["01 Nov 2026", 5], ["02 Nov 2026", 7]]);
+  const r = A.mergeMonth(saved, mk("b.pdf", [["01 Nov 2026", 5], ["02 Nov 2026", 7]]), new Set(["b.pdf", "a.pdf"]));
+  assert.strictEqual(r.rows.length, 2);
+  assert.ok(r.rows.every(x => x.file === "b.pdf"));
+});
+test("dedupeMonths drops a re-imported file, keeps repeats inside one file", () => {
+  const rows = rs => [["06 Oct 2026", 3.5, "PADEL"], ["06 Oct 2026", 3.5, "PADEL"], ["07 Oct 2026", 9], ...rs];
+  const months = [{ month: "Oct 2026", transactions: [...mk("a.pdf", rows([])), ...mk("b.pdf", rows([]))] }];
+  const r = A.dedupeMonths(months, [{ file: "b.pdf" }]);
+  assert.deepStrictEqual(r.files, ["a.pdf"]);
+  assert.strictEqual(r.removed, 3);
+  assert.strictEqual(r.months[0].transactions.length, 3);
+  assert.strictEqual(r.months[0].transactions.filter(t => t.description === "PADEL").length, 2);
+});
+test("dedupeMonths leaves different statements alone", () => {
+  const months = [{ month: "Oct 2026", transactions: [...mk("a.pdf", [["01 Oct 2026", 5], ["02 Oct 2026", 6], ["03 Oct 2026", 7]]), ...mk("b.pdf", [["01 Nov 2026", 5], ["02 Nov 2026", 6], ["03 Nov 2026", 7]])] }];
+  assert.strictEqual(A.dedupeMonths(months, []).removed, 0);
+});
+
 let failed = 0;
 tests.forEach(([name, fn]) => {
   try { fn(); console.log("ok   " + name); }

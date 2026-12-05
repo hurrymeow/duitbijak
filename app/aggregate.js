@@ -104,8 +104,8 @@ function keepSpendFlags(rows) {
   if (flagged.length) DuitAccounts.matchOldRows(rows, flagged, true);
   return rows.map(({ matched, ...r }) => r);
 }
-function planImport(newRows) {
-  const files = new Set(newRows.map(r => r.file));
+function planImport(newRows, replacedFiles) {
+  const files = new Set([...newRows.map(r => r.file), ...(replacedFiles || [])]);
   const existing = {}; appData.months.forEach(m => { existing[m.month] = m; });
   const byMonth = {};
   newRows.forEach(r => { const k = monthKeyFromDate(r.date); if (k) (byMonth[k] = byMonth[k] || []).push({ ...r }); });

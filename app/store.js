@@ -108,6 +108,7 @@ async function initPersistence() {
 // Rewritten once, in place (accounts.js migrate is idempotent, so a synced
 // snapshot that's already migrated changes nothing).
 function migrateLoaded() {
+  dedupeLoaded();
   const res = DuitAccounts.migrate(appData);
   if (!res.changed) return;
   const changed = new Set(res.changedMonths);
@@ -121,6 +122,17 @@ function migrateLoaded() {
     ...records.map(r => dbApi.collection("statements").doc(r.id).set(r)),
     ...res.addedAccounts.map(a => dbApi.collection("accounts").doc(a.id).set(a)),
   ]).catch(err => { ui.syncError = "Couldn't update saved accounts: " + err.message; render(); });
+}
+// A statement imported twice under different filenames kept both sets of
+// rows. Drop the repeat once; totals rebuild via refreshStaleMonths.
+function dedupeLoaded() {
+  const res = DuitAccounts.dedupeMonths(appData.months, Object.values(appData.statements || {}));
+  if (!res.removed) return;
+  appData.months = res.months;
+  if (!dbApi) { saveLocal(); return; }
+  const changed = new Set(res.changedMonths);
+  Promise.all(res.months.filter(m => changed.has(m.month)).map(m => dbApi.collection("months").doc(docIdForMonth(m.month)).set(m)))
+    .catch(err => { ui.syncError = "Couldn't remove duplicate rows: " + err.message; render(); });
 }
 // Writes months (an array of month objects) to whichever layer is active.
 // With db, each month is its own document — a paste only overwrites the

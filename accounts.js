@@ -207,6 +207,8 @@ function matchOldRows(incoming, pool, flagsOnly) {
 // month. files: every file in this import. Returns the month's rows and how
 // many saved rows the new ones replaced.
 function mergeMonth(savedTxs, incoming, files) {
+  // files may also hold the names of older files for the same statement
+  // (see statements.js replacedFiles); their rows count as same-file rows.
   const saved = (savedTxs || []).map(txToRow);
   const rows = incoming.map(r => ({ ...r }));
   const sameFile = saved.filter(r => r.file && files.has(r.file));
@@ -220,7 +222,57 @@ function mergeMonth(savedTxs, incoming, files) {
   };
 }
 
-const api = { KINDS, LEGACY, slug, last4, sourceId, accountId, parseId, kindOf, sourceOf, defaultName, makeAccount,
+// Existing data: a statement imported twice under different filenames left
+// both files' rows in the month. Within one source, a file whose rows all
+// appear in another file (counting repeats, so identical rows inside one
+// file stay) is a re-import. Keeps the file named by a statement record,
+// else the larger one, else the later name. Rows with no file are untouched.
+const rowKey = t => [sourceOf(t.account), t.date, t.withdrawal != null ? "DR" : "CR", Math.round((t.withdrawal != null ? t.withdrawal : (t.deposit || 0)) * 100), descKey(t.description)].join("|");
+function duplicateFiles(months, records) {
+  const bySource = {};
+  (months || []).forEach(m => (m.transactions || []).forEach(t => {
+    const src = sourceOf(t.account);
+    if (!t.file || !src) return;
+    const f = ((bySource[src] = bySource[src] || {})[t.file] = bySource[src][t.file] || { name: t.file, keys: {}, n: 0 });
+    const k = rowKey(t); f.keys[k] = (f.keys[k] || 0) + 1; f.n++;
+  }));
+  const recorded = new Set((records || []).map(r => r && r.file).filter(Boolean));
+  const drop = new Set();
+  Object.values(bySource).forEach(files => {
+    const list = Object.values(files);
+    list.forEach(b => list.forEach(a => {
+      if (a === b || drop.has(a.name) || drop.has(b.name) || b.n > a.n) return;
+      if (b.n < 3 && b.n !== a.n) return;
+      if (!Object.keys(b.keys).every(k => (a.keys[k] || 0) >= b.keys[k])) return;
+      // b is contained in a. Equal files: keep the recorded or later name.
+      let loser = b;
+      if (a.n === b.n) {
+        const score = f => (recorded.has(f.name) ? 1 : 0);
+        if (score(a) !== score(b)) loser = score(a) > score(b) ? b : a;
+        else loser = a.name < b.name ? a : b;
+      }
+      drop.add(loser.name);
+    }));
+  });
+  return drop;
+}
+// Returns months without the dropped files' rows (changed months only
+// marked via changedMonths), and how many rows went.
+function dedupeMonths(months, records) {
+  const drop = duplicateFiles(months, records);
+  if (!drop.size) return { months, changedMonths: [], removed: 0, files: [] };
+  let removed = 0; const changedMonths = [];
+  const out = months.map(m => {
+    const txs = m.transactions || [];
+    const kept = txs.filter(t => !(t.file && drop.has(t.file)));
+    if (kept.length === txs.length) return m;
+    removed += txs.length - kept.length; changedMonths.push(m.month);
+    return { ...m, transactions: kept, catVersion: null };
+  });
+  return { months: out, changedMonths, removed, files: [...drop] };
+}
+
+const api = { duplicateFiles, dedupeMonths, KINDS, LEGACY, slug, last4, sourceId, accountId, parseId, kindOf, sourceOf, defaultName, makeAccount,
   accountFor, accountName, sourceAccounts, sourceName, sourceHidden, register, isLegacy, fromLegacy, recordId, migrate, txToRow, matchOldRows, mergeMonth, copySpendFlags };
 if (typeof module === "object" && module.exports) module.exports = api;
 else root.DuitAccounts = api;
